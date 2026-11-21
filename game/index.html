@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>The Quiet Ledger — a stealth game</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #14100d;
+    color: #e8ddc9;
+    font-family: Georgia, "Times New Roman", serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  header { text-align: center; padding: 10px 8px 4px; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: 4px; color: #ffd76a; }
+  header p { margin: 2px 0 0; font-size: 13px; color: #b7a98d; font-style: italic; }
+  #hud {
+    display: flex; flex-wrap: wrap; gap: 8px 18px;
+    justify-content: center; align-items: center;
+    width: 960px; max-width: 96vw;
+    padding: 6px 10px;
+    background: #221c16; border: 1px solid #4a3f30; border-radius: 8px;
+    font-family: Verdana, sans-serif; font-size: 13px;
+  }
+  #hud .level { font-weight: bold; color: #ffd76a; }
+  #hud .alarm { font-weight: bold; padding: 2px 8px; border-radius: 4px; }
+  #hud .alarm.calm { background: #1e4632; color: #7fe0a8; }
+  #hud .alarm.suspicious { background: #5a4310; color: #ffc233; }
+  #hud .alarm.alert { background: #6e1d12; color: #ff8a7a; animation: blink 0.6s infinite alternate; }
+  @keyframes blink { from { opacity: 1; } to { opacity: 0.55; } }
+  #hud .eye { display: inline-block; vertical-align: middle; width: 90px; height: 10px; background: #111; border: 1px solid #555; border-radius: 5px; overflow: hidden; }
+  #hud-eye { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ffd76a, #ff5040); }
+  #hud .sneak.on { color: #2fd4c4; font-weight: bold; }
+  #stage { position: relative; width: 960px; max-width: 96vw; margin-top: 8px; }
+  canvas {
+    display: block; width: 100%; height: auto;
+    background: #26211c; border: 2px solid #4a3f30; border-radius: 6px;
+    touch-action: none;
+  }
+  #overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 8, 6, 0.72); border-radius: 6px; z-index: 5;
+  }
+  .panel {
+    max-width: 620px; margin: 12px; padding: 22px 28px; text-align: center;
+    background: #241d15; border: 1px solid #6b5f4e; border-radius: 10px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+  }
+  .panel h1 { margin: 0 0 8px; color: #ffd76a; letter-spacing: 2px; font-size: 26px; }
+  .panel p { margin: 8px 0; line-height: 1.5; font-size: 15px; }
+  .panel .tag { font-style: italic; color: #b7a98d; }
+  .panel .hint { font-size: 13px; color: #b7a98d; }
+  .panel .big { font-size: 19px; font-weight: bold; color: #fff; }
+  .panel button, .touchbar button {
+    margin-top: 12px; padding: 10px 22px; font-size: 16px; cursor: pointer;
+    background: #ffd76a; color: #241a08; border: none; border-radius: 6px; font-weight: bold;
+  }
+  .panel button:hover { background: #ffe08a; }
+  #toast {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    background: rgba(20, 16, 12, 0.9); border: 1px solid #6b5f4e; border-radius: 6px;
+    padding: 8px 16px; font-family: Verdana, sans-serif; font-size: 14px;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 4; white-space: nowrap;
+  }
+  .touchbar { display: flex; gap: 10px; margin: 8px 0 14px; }
+  .touchbar button { margin-top: 0; padding: 8px 16px; font-size: 14px; background: #3a3226; color: #e8ddc9; border: 1px solid #6b5f4e; }
+  footer { font-size: 12px; color: #8a7d66; padding-bottom: 12px; text-align: center; max-width: 960px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>THE QUIET LEDGER</h1>
+  <p>Steal the cipher pages. Reach the exit. Never be seen.</p>
+</header>
+<div id="hud">
+  <span class="level" id="hud-level">Level 1</span>
+  <span id="hud-pages">Pages 0/3</span>
+  <span id="hud-hearts">♥♥♥</span>
+  <span id="hud-score">Score 0</span>
+  <span id="hud-time">0:00</span>
+  <span class="alarm calm" id="hud-alarm">CALM</span>
+  <span title="Detection — how close a watcher is to spotting you">👁 <span class="eye"><span id="hud-eye"></span></span></span>
+  <span class="sneak" id="hud-sneak">walking — noisy</span>
+</div>
+<div id="stage">
+  <canvas id="game" width="960" height="640"></canvas>
+  <div id="overlay" style="display:none"></div>
+  <div id="toast"></div>
+</div>
+<div class="touchbar">
+  <button id="btn-sneak" type="button">Sneak: OFF</button>
+  <button id="btn-mute" type="button">Sound: ON</button>
+  <button id="btn-restart" type="button">Restart level</button>
+</div>
+<footer>
+  Move: WASD / arrow keys, or click / tap to walk there · Sneak: Shift or C (slow, quiet, harder to spot) ·
+  Hide in bushes · Crates &amp; shelves block a guard's sight · Loud steps draw guards to investigate ·
+  P pause · R restart · M mute. An original game — no borrowed art, music or levels.
+</footer>
+<script src="src/config.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/input.js"></script>
+<script src="src/world.js"></script>
+<script src="src/guards.js"></script>
+<script src="src/render.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
